@@ -1,0 +1,1 @@
+{"description":"Spot the Difference — 3 scenes x 7 differences, single-file offline Canvas game (make.fun entry).","engines":{"node":">=22.18"},"license":"MIT","name":"spot-difference","private":true,"scripts":{"build":"node main.ts build","test":"node main.ts test","validate":"node main.ts validate"},"type":"module","version":"1.0.0"}
