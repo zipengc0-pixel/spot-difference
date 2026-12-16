@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot the Difference · 找不同大挑战</title>
+<meta name="description" content="A fully offline, hand-drawn spot-the-difference game: 3 scenes, 7 differences each.">
+<style>
+  :root{
+    --bg:#0d1526; --bg2:#16233f; --card:#1b2a4a; --card2:#22355c;
+    --ink:#f4f7ff; --muted:#a9b8d8; --gold:#ffc94d; --gold2:#ff9d3c;
+    --green:#3ddc84; --red:#ff5d6c; --line:rgba(255,255,255,.14);
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink); min-height:100vh;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(255,157,60,.20), transparent 60%),
+      radial-gradient(1000px 600px at 90% 0%, rgba(77,163,255,.22), transparent 60%),
+      linear-gradient(160deg,var(--bg),var(--bg2) 70%);
+    padding:22px 16px 34px;
+  }
+  .wrap{max-width:1340px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 22px;margin-bottom:14px}
+  h1{font-size:clamp(28px,4.4vw,46px);margin:0;letter-spacing:.5px;line-height:1.05}
+  h1 .accent{background:linear-gradient(90deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .tagline{color:var(--muted);margin:4px 0 0;font-size:15px}
+  .scene-tabs{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .tab{
+    appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);
+    padding:10px 16px;border-radius:999px;font-size:15px;font-weight:600;cursor:pointer;
+    transition:transform .12s ease, background .12s ease, border-color .12s ease;
+  }
+  .tab:hover{transform:translateY(-1px);background:rgba(255,255,255,.12)}
+  .tab[aria-selected="true"]{background:linear-gradient(90deg,var(--gold),var(--gold2));color:#3a2403;border-color:transparent}
+  .tab .done{color:var(--green);margin-left:6px}
+  .tab[aria-selected="true"] .done{color:#0b6b3a}
+  .hud{
+    display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-bottom:14px;
+  }
+  .chip{
+    background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:14px;padding:8px 16px;min-width:104px;text-align:center;
+    box-shadow:0 8px 22px rgba(0,0,0,.28);
+  }
+  .chip .k{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .chip .v{display:block;font-size:24px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+  .chip .v small{font-size:14px;color:var(--muted);font-weight:600}
+  .chip.warn .v{color:var(--red)}
+  .dots{display:flex;gap:6px;justify-content:center;padding-top:9px}
+  .dot{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:transparent;transition:background .2s,border-color .2s,transform .2s}
+  .dot.on{background:var(--green);border-color:var(--green);transform:scale(1.15)}
+  .actions{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button.act{
+    appearance:none;border:0;cursor:pointer;font-weight:700;font-size:15px;
+    padding:13px 20px;border-radius:14px;color:#3a2403;
+    background:linear-gradient(90deg,var(--gold),var(--gold2));
+    box-shadow:0 8px 20px rgba(255,157,60,.32);transition:transform .12s ease,filter .12s ease;
+  }
+  button.act:hover{transform:translateY(-1px);filter:brightness(1.05)}
+  button.act:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  button.act.ghost{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+  .stage{
+    position:relative;background:rgba(255,255,255,.05);border:1px solid var(--line);
+    border-radius:var(--radius);padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.4);
+    outline:none;
+  }
+  .stage:focus-visible{box-shadow:0 0 0 3px var(--gold),0 24px 60px rgba(0,0,0,.4)}
+  .panels{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  figure{margin:0}
+  figcaption{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 8px}
+  figcaption .name{font-weight:800;font-size:16px;letter-spacing:.04em}
+  figcaption .sub{color:var(--muted);font-size:13px}
+  canvas.panel{
+    display:block;width:100%;aspect-ratio:4/3;border-radius:12px;cursor:crosshair;
+    background:#bfe6ff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 10px 26px rgba(0,0,0,.3);
+    touch-action:manipulation;
+  }
+  .toast{
+    position:absolute;left:50%;top:18px;transform:translate(-50%,-8px);z-index:5;
+    background:rgba(10,16,32,.88);border:1px solid var(--line);color:var(--ink);
+    padding:9px 18px;border-radius:999px;font-weight:700;font-size:15px;pointer-events:none;
+    opacity:0;transition:opacity .18s ease,transform .18s ease;white-space:nowrap;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.bad{border-color:rgba(255,93,108,.6);color:#ffd7db}
+  .toast.good{border-color:rgba(61,220,132,.6);color:#d2ffe6}
+  .overlay{
+    position:absolute;inset:0;z-index:6;display:none;align-items:center;justify-content:center;
+    background:rgba(8,13,26,.62);backdrop-filter:blur(3px);border-radius:var(--radius);padding:18px;
+  }
+  .overlay.show{display:flex}
+  .win-card{
+    background:linear-gradient(180deg,#243a68,#1a2b4f);border:1px solid var(--line);
+    border-radius:20px;padding:30px 38px;text-align:center;max-width:520px;width:100%;
+    box-shadow:0 30px 70px rgba(0,0,0,.5);animation:pop .35s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes pop{from{transform:scale(.86);opacity:0}to{transform:scale(1);opacity:1}}
+  .win-card .trophy{font-size:52px;line-height:1}
+  .win-card h2{margin:8px 0 4px;font-size:32px}
+  .win-card p{color:var(--muted);margin:6px 0 16px}
+  .win-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+  .win-stats div{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:12px;padding:10px 4px}
+  .win-stats .k{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .win-stats .v{display:block;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+  .win-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .help{color:var(--muted);font-size:14px;margin:14px 2px 0;line-height:1.7}
+  .help kbd{
+    background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:6px;padding:1px 7px;font-family:inherit;font-size:13px;color:var(--ink);
+  }
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:760px){
+    .panels{grid-template-columns:1fr}
+    .actions{margin-left:0}
+    .win-stats{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Spot the <span class="accent">Difference</span></h1>
+      <p class="tagline">找不同大挑战 · 3 scenes × 7 differences · 100% offline, every pixel drawn in code</p>
+    </div>
+    <nav class="scene-tabs" id="sceneTabs" aria-label="Choose a scene"></nav>
+  </header>
+
+  <section class="hud" aria-label="Game status">
+    <div class="chip"><span class="k">Found 找到</span><span class="v" id="hudFound">0<small>/7</small></span></div>
+    <div class="chip"><span class="k">Remaining 剩余</span><span class="v" id="hudLeft">7</span></div>
+    <div class="chip"><span class="k">Progress 进度</span><span class="dots" id="hudDots"></span></div>
+    <div class="chip"><span class="k">Time 时间</span><span class="v" id="hudTime">00:00</span></div>
+    <div class="chip" id="chipMistakes"><span class="k">Mistakes 错点</span><span class="v" id="hudMistakes">0</span></div>
+    <div class="chip"><span class="k">Score 分数</span><span class="v" id="hudScore">0</span></div>
+    <div class="actions">
+      <button class="act" id="btnHint" type="button">💡 Hint 提示 (<span id="hintCount">3</span>)</button>
+      <button class="act ghost" id="btnRestart" type="button">↻ Restart 重开</button>
+    </div>
+  </section>
+
+  <main class="stage" id="stage" tabindex="0"
+        aria-label="Spot the difference stage. Click either picture, or use arrow keys to move the ring and press Enter to guess.">
+    <div class="toast" id="toast" role="status"></div>
+    <div class="panels">
+      <figure>
+        <figcaption><span class="name">ORIGINAL</span><span class="sub">原图</span></figcaption>
+        <canvas class="panel" id="cvLeft" width="640" height="480" role="img" aria-label="Original picture"></canvas>
+      </figure>
+      <figure>
+        <figcaption><span class="name">SPOT IT!</span><span class="sub">找不同 · click either side 两边都能点</span></figcaption>
+        <canvas class="panel" id="cvRight" width="640" height="480" role="img" aria-label="Changed picture"></canvas>
+      </figure>
+    </div>
+    <div class="overlay" id="overlay">
+      <div class="win-card">
+        <div class="trophy" aria-hidden="true">🏆</div>
+        <h2 id="winTitle">Scene cleared!</h2>
+        <p id="winText">You found all 7 differences.</p>
+        <div class="win-stats">
+          <div><span class="k">Time</span><span class="v" id="winTime">00:00</span></div>
+          <div><span class="k">Mistakes</span><span class="v" id="winMistakes">0</span></div>
+          <div><span class="k">Hints</span><span class="v" id="winHints">0</span></div>
+          <div><span class="k">Score</span><span class="v" id="winScore">0</span></div>
+        </div>
+        <div class="win-btns">
+          <button class="act" id="btnNext" type="button">Next scene 下一关 →</button>
+          <button class="act ghost" id="btnReplay" type="button">↻ Replay 重玩本关</button>
+        </div>
+      </div>
+    </div>
+    <p class="sr-only" aria-live="polite" id="live"></p>
+  </main>
+
+  <p class="help">
+    <strong>How to play 玩法：</strong> click a spot that differs between the two pictures (either side works).
+    Wrong click <strong>+5s</strong>, hint <strong>+10s</strong> (3 per scene). Find all 7 to clear the scene.<br>
+    <strong>Keyboard 键盘：</strong> <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> move the ring · <kbd>Enter</kbd>/<kbd>Space</kbd> guess ·
+    <kbd>H</kbd> hint · <kbd>R</kbd> restart · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> switch scene.
+    Score = 150 per find + 300 clear bonus − 40 per mistake − 75 per hint − 1 per second.
+  </p>
+</div>
+
+<script type="application/json" id="scene-data">
+{
+  "panel": {"width": 640, "height": 480},
+  "scenes": [
+    {"id": "park", "title": "Sunny Park", "subtitle": "晴日公园", "diffs": [
+      {"id": "sun-shades",   "x": 0.141, "y": 0.167, "r": 0.085, "label": "The sun lost its sunglasses"},
+      {"id": "cloud-gone",   "x": 0.789, "y": 0.219, "r": 0.090, "label": "A cloud drifted away"},
+      {"id": "bird-gone",    "x": 0.706, "y": 0.329, "r": 0.060, "label": "One bird flew off"},
+      {"id": "apple-color",  "x": 0.247, "y": 0.463, "r": 0.085, "label": "The apples changed colour"},
+      {"id": "kite-color",   "x": 0.856, "y": 0.427, "r": 0.070, "label": "The kite changed colour"},
+      {"id": "bench-book",   "x": 0.684, "y": 0.704, "r": 0.065, "label": "The book on the bench is gone"},
+      {"id": "sunflower",    "x": 0.113, "y": 0.885, "r": 0.075, "label": "The sunflower turned pink"}
+    ]},
+    {"id": "room", "title": "Cozy Room", "subtitle": "温馨小屋", "diffs": [
+      {"id": "curtain",      "x": 0.103, "y": 0.329, "r": 0.070, "label": "The left curtain changed colour"},
+      {"id": "clock-time",   "x": 0.519, "y": 0.213, "r": 0.075, "label": "The clock shows a different time"},
+      {"id": "picture",      "x": 0.794, "y": 0.267, "r": 0.085, "label": "The painting changed"},
+      {"id": "shelf-book",   "x": 0.816, "y": 0.546, "r": 0.060, "label": "A book vanished from the shelf"},
+      {"id": "sofa-cat",     "x": 0.575, "y": 0.692, "r": 0.075, "label": "The cat left the sofa"},
+      {"id": "lamp",         "x": 0.138, "y": 0.663, "r": 0.080, "label": "The lamp switched off"},
+      {"id": "rug",          "x": 0.500, "y": 0.913, "r": 0.090, "label": "The rug pattern changed"}
+    ]},
+    {"id": "seaside", "title": "Seaside Day", "subtitle": "海边小镇", "diffs": [
+      {"id": "lighthouse",   "x": 0.169, "y": 0.517, "r": 0.085, "label": "The lighthouse stripes changed colour"},
+      {"id": "boat-flag",    "x": 0.519, "y": 0.433, "r": 0.060, "label": "The boat lost its flag"},
+      {"id": "gull-gone",    "x": 0.747, "y": 0.246, "r": 0.065, "label": "One seagull is missing"},
+      {"id": "umbrella",     "x": 0.784, "y": 0.788, "r": 0.090, "label": "The beach umbrella changed colour"},
+      {"id": "castle-tower", "x": 0.409, "y": 0.850, "r": 0.070, "label": "The sandcastle lost a tower"},
+      {"id": "starfish",     "x": 0.622, "y": 0.942, "r": 0.060, "label": "The starfish changed colour"},
+      {"id": "crab-gone",    "x": 0.128, "y": 0.921, "r": 0.065, "label": "The crab scuttled away"}
+    ]}
+  ]
+}
+</script>
+<script>
+"use strict";
+/* ============================================================
+   Spot the Difference — fully offline, all artwork drawn in code.
+   variant 0 = original (left), variant 1 = changed (right).
+   Difference coordinates live in #scene-data (normalised 0..1).
+   ============================================================ */
+const DATA = JSON.parse(document.getElementById("scene-data").textContent);
+const W = DATA.panel.width, H = DATA.panel.height;
+
+/* ---------- tiny drawing helpers ---------- */
+function circle(c, x, y, r, fill) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+}
+function ellipse(c, x, y, rx, ry, fill, rot) {
+  c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+}
+function rr(c, x, y, w, h, r, fill) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+}
+function poly(c, pts, fill) {
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+}
+function line(c, x1, y1, x2, y2, stroke, width) {
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2);
+  c.strokeStyle = stroke; c.lineWidth = width; c.lineCap = "round"; c.stroke();
+}
+function grad(c, x0, y0, x1, y1, stops) {
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  return g;
+}
+function shadow(c, x, y, rx, ry) { ellipse(c, x, y, rx, ry, "rgba(30,50,20,.18)"); }
+function cloud(c, x, y, s, fill) {
+  c.fillStyle = fill || "rgba(255,255,255,.95)";
+  ellipse(c, x, y, 46 * s, 20 * s, c.fillStyle);
+  ellipse(c, x - 30 * s, y + 6 * s, 32 * s, 15 * s, c.fillStyle);
+  ellipse(c, x + 32 * s, y + 6 * s, 34 * s, 16 * s, c.fillStyle);
+  ellipse(c, x - 4 * s, y - 13 * s, 30 * s, 18 * s, c.fillStyle);
+}
+function bird(c, x, y, s, stroke) {
+  c.beginPath();
+  c.arc(x - 11 * s, y, 11 * s, Math.PI * 1.15, Math.PI * 1.95);
+  c.arc(x + 11 * s, y, 11 * s, Math.PI * 1.05, Math.PI * 1.85);
+  c.strokeStyle = stroke || "#33506e"; c.lineWidth = 2.6 * s; c.lineCap = "round"; c.stroke();
+}
+function flower(c, x, y, s, petal, center) {
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ellipse(c, x + Math.cos(a) * 9 * s, y + Math.sin(a) * 9 * s, 7.5 * s, 5 * s, petal, a);
+  }
+  circle(c, x, y, 5.5 * s, center);
+}
+function grassTuft(c, x, y, s, col) {
+  c.strokeStyle = col; c.lineWidth = 2.4; c.lineCap = "round";
+  for (const dx of [-7, -2, 3, 8]) {
+    c.beginPath(); c.moveTo(x + dx * s, y);
+    c.quadraticCurveTo(x + dx * s * 1.4, y - 12 * s, x + dx * s * 2, y - 17 * s);
+    c.stroke();
+  }
+}
+
+/* ============================================================
+   Scene 1 — Sunny Park
+   ============================================================ */
+function drawPark(c, v) {
+  c.fillStyle = grad(c, 0, 0, 0, H, [[0, "#7ec8f7"], [0.55, "#bde7ff"], [1, "#e8f9ff"]]);
+  c.fillRect(0, 0, W, H);
+
+  /* sun (diff: sunglasses) */
+  const sx = 90, sy = 80;
+  c.save();
+  c.strokeStyle = "rgba(255,183,47,.85)"; c.lineWidth = 6; c.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.26;
+    c.beginPath();
+    c.moveTo(sx + Math.cos(a) * 48, sy + Math.sin(a) * 48);
+    c.lineTo(sx + Math.cos(a) * 62, sy + Math.sin(a) * 62);
+    c.stroke();
+  }
+  c.restore();
+  circle(c, sx, sy, 40, grad(c, sx - 20, sy - 20, sx + 24, sy + 30, [[0, "#ffe27a"], [1, "#ffb52e"]]));
+  if (v === 0) {
+    rr(c, sx - 30, sy - 14, 26, 18, 8, "#26324a");
+    rr(c, sx + 4, sy - 14, 26, 18, 8, "#26324a");
+    line(c, sx - 4, sy - 8, sx + 4, sy - 8, "#26324a", 4);
+    line(c, sx - 24, sy - 10, sx - 14, sy + 1, "rgba(255,255,255,.55)", 3);
+    line(c, sx + 10, sy - 10, sx + 20, sy + 1, "rgba(255,255,255,.55)", 3);
+  } else {
+    circle(c, sx - 14, sy - 6, 4.5, "#7a4b12");
+    circle(c, sx + 14, sy - 6, 4.5, "#7a4b12");
+  }
+  c.beginPath(); c.arc(sx, sy + 6, 15, Math.PI * 0.15, Math.PI * 0.85);
+  c.strokeStyle = "#7a4b12"; c.lineWidth = 3.5; c.lineCap = "round"; c.stroke();
+  ellipse(c, sx - 24, sy + 10, 7, 4.5, "rgba(255,120,110,.55)");
+  ellipse(c, sx + 24, sy + 10, 7, 4.5, "rgba(255,120,110,.55)");
+
+  /* clouds (diff: right cloud missing) */
+  cloud(c, 295, 72, 1.0);
+  cloud(c, 425, 48, 0.62, "rgba(255,255,255,.85)");
+  if (v === 0) cloud(c, 505, 105, 0.9);
+
+  /* birds (diff: one missing) */
+  bird(c, 352, 138, 1.0);
+  bird(c, 402, 122, 0.8);
+  if (v === 0) bird(c, 452, 158, 0.9);
+
+  /* distant hills + fence */
+  ellipse(c, 90, 372, 300, 120, "#9ed98a");
+  ellipse(c, 560, 380, 320, 130, "#8ccf7c");
+  c.fillStyle = "#f3e2c2";
+  for (let x = 6; x < W; x += 42) { rr(c, x, 292, 10, 44, 4, "#f3e2c2"); }
+  rr(c, 0, 302, W, 7, 3, "#e8d3ac");
+  rr(c, 0, 320, W, 7, 3, "#e8d3ac");
+
+  /* lawn */
+  c.fillStyle = grad(c, 0, 330, 0, H, [[0, "#79c95f"], [1, "#4da53e"]]);
+  c.fillRect(0, 332, W, H - 332);
+  ellipse(c, 320, 486, 430, 66, "rgba(255,255,255,.07)");
+
+  /* winding path */
+  c.beginPath();
+  c.moveTo(268, 480); c.quadraticCurveTo(300, 408, 352, 356);
+  c.lineTo(410, 356); c.quadraticCurveTo(372, 414, 392, 480);
+  c.closePath(); c.fillStyle = "#eed9ae"; c.fill();
+  ellipse(c, 330, 448, 26, 8, "rgba(190,155,95,.5)");
+  ellipse(c, 356, 402, 20, 6.5, "rgba(190,155,95,.5)");
+  ellipse(c, 380, 372, 15, 5, "rgba(190,155,95,.5)");
+
+  /* tree (diff: apple colour) */
+  shadow(c, 168, 392, 86, 15);
+  poly(c, [[150, 392], [160, 300], [176, 300], [188, 392]], "#8a5a33");
+  line(c, 166, 318, 128, 272, "#8a5a33", 13);
+  line(c, 170, 312, 212, 266, "#8a5a33", 12);
+  const leaf = [[158, 222, 74], [98, 252, 50], [220, 250, 54], [160, 176, 52], [112, 205, 46], [208, 202, 46]];
+  for (const [x, y, r] of leaf) circle(c, x, y, r, "#3f9e4d");
+  for (const [x, y, r] of leaf) circle(c, x - r * 0.28, y - r * 0.3, r * 0.62, "#55b964");
+  const apples = [[122, 218], [168, 196], [205, 238], [146, 262], [188, 276], [104, 256], [226, 214]];
+  for (const [x, y] of apples) {
+    circle(c, x, y, 9, v === 0 ? "#e63946" : "#8e44ad");
+    circle(c, x - 3, y - 3, 3, "rgba(255,255,255,.65)");
+    line(c, x, y - 8, x + 3, y - 14, "#5d3a1a", 2.4);
+  }
+
+  /* bushes + flowers */
+  ellipse(c, 300, 352, 52, 24, "#4cab57");
+  ellipse(c, 576, 356, 58, 26, "#4cab57");
+  ellipse(c, 292, 344, 34, 18, "#5fbc6a");
+  ellipse(c, 566, 348, 36, 18, "#5fbc6a");
+  flower(c, 282, 348, 0.8, "#ff8fab", "#fff3b0");
+  flower(c, 322, 356, 0.7, "#ffd166", "#e76f51");
+  flower(c, 560, 352, 0.8, "#cdb4f6", "#fff3b0");
+  flower(c, 596, 360, 0.7, "#ff8fab", "#fff3b0");
+
+  /* bench (diff: book on bench) */
+  shadow(c, 452, 398, 96, 13);
+  rr(c, 372, 318, 160, 13, 6, "#a9713f");
+  rr(c, 372, 338, 160, 13, 6, "#b57e47");
+  rr(c, 366, 362, 172, 15, 7, "#a9713f");
+  rr(c, 380, 377, 12, 24, 4, "#5d4a36");
+  rr(c, 512, 377, 12, 24, 4, "#5d4a36");
+  rr(c, 378, 318, 10, 46, 4, "#8a5a33");
+  rr(c, 516, 318, 10, 46, 4, "#8a5a33");
+  if (v === 0) {
+    c.save(); c.translate(438, 352); c.rotate(-0.06);
+    rr(c, -24, -9, 48, 17, 3, "#2a9d8f");
+    rr(c, -24, -9, 10, 17, 3, "#21867a");
+    rr(c, -8, -4, 26, 3.4, 1.7, "rgba(255,255,255,.85)");
+    rr(c, -8, 2, 19, 3.4, 1.7, "rgba(255,255,255,.6)");
+    c.restore();
+  }
+  /* picnic basket beside bench (decoration) */
+  rr(c, 548, 368, 44, 30, 6, "#c98d4b");
+  rr(c, 544, 360, 52, 12, 6, "#a9713f");
+  c.beginPath(); c.arc(570, 362, 17, Math.PI, 0);
+  c.strokeStyle = "#8a5a33"; c.lineWidth = 5; c.stroke();
+
+  /* kite (diff: colour) */
+  const kx = 548, ky = 205;
+  c.beginPath(); c.moveTo(kx - 6, ky + 34);
+  c.quadraticCurveTo(kx - 44, ky + 84, kx - 30, ky + 128);
+  c.strokeStyle = "rgba(70,90,120,.65)"; c.lineWidth = 2; c.stroke();
+  for (let i = 0; i < 3; i++) {
+    const t = 0.3 + i * 0.28, bx = kx - 6 - 30 * t, by = ky + 34 + 92 * t;
+    poly(c, [[bx, by], [bx - 11, by - 6], [bx - 11, by + 7]], i % 2 ? "#ffd166" : "#ef476f");
+    poly(c, [[bx, by], [bx + 11, by - 6], [bx + 11, by + 7]], i % 2 ? "#ef476f" : "#ffd166");
+  }
+  poly(c, [[kx, ky - 40], [kx + 30, ky], [kx, ky + 44], [kx - 30, ky]], v === 0 ? "#ef476f" : "#118ab2");
+  poly(c, [[kx, ky - 40], [kx + 30, ky], [kx, ky]], v === 0 ? "#ffd166" : "#06d6a0");
+  poly(c, [[kx, ky + 44], [kx - 30, ky], [kx, ky]], v === 0 ? "#f78c6b" : "#0b6e8c");
+  line(c, kx, ky - 40, kx, ky + 44, "rgba(255,255,255,.7)", 2.4);
+  line(c, kx - 30, ky, kx + 30, ky, "rgba(255,255,255,.7)", 2.4);
+
+  /* butterfly (decoration) */
+  ellipse(c, 262, 252, 13, 8, "#b388ff", -0.6);
+  ellipse(c, 286, 252, 13, 8, "#b388ff", 0.6);
+  ellipse(c, 274, 256, 4, 11, "#4a3b78");
+
+  /* foreground flower bed (diff: sunflower colour) */
+  ellipse(c, 320, 492, 380, 40, "#3f9440");
+  const bed = [[150, 448, "#ff8fab"], [205, 460, "#ffd166"], [470, 452, "#cdb4f6"],
+               [525, 464, "#ff8fab"], [585, 448, "#ffd166"], [250, 442, "#ffffff"]];
+  for (const [x, y, col] of bed) {
+    line(c, x, y + 16, x, y + 4, "#2f7d3a", 3.4);
+    flower(c, x, y, 1.0, col, "#f4a261");
+  }
+  /* sunflower */
+  line(c, 72, 478, 72, 438, "#2f7d3a", 5);
+  ellipse(c, 56, 462, 14, 6, "#3f9e4d", -0.5);
+  ellipse(c, 88, 470, 14, 6, "#3f9e4d", 0.5);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ellipse(c, 72 + Math.cos(a) * 19, 425 + Math.sin(a) * 19, 11, 6,
+            v === 0 ? "#ffc300" : "#ff70a6", a);
+  }
+  circle(c, 72, 425, 14, "#7a4b12");
+  circle(c, 66, 420, 2.2, "#5d3a1a"); circle(c, 76, 428, 2.2, "#5d3a1a");
+  circle(c, 72, 432, 2.2, "#5d3a1a"); circle(c, 80, 419, 2.2, "#5d3a1a");
+
+  grassTuft(c, 120, 412, 1, "#2f7d3a");
+  grassTuft(c, 420, 430, 1.1, "#2f7d3a");
+  grassTuft(c, 610, 420, 1, "#2f7d3a");
+  grassTuft(c, 230, 398, 0.9, "#359146");
+}
+
+/* ============================================================
+   Scene 2 — Cozy Room
+   ============================================================ */
+function drawRoom(c, v) {
+  /* wall + floor */
+  c.fillStyle = grad(c, 0, 0, 0, 350, [[0, "#f7e8d0"], [1, "#f2d9b8"]]);
+  c.fillRect(0, 0, W, 352);
+  c.fillStyle = grad(c, 0, 352, 0, H, [[0, "#c98d5a"], [1, "#a96f3e"]]);
+  c.fillRect(0, 352, W, H - 352);
+  c.strokeStyle = "rgba(120,72,32,.35)"; c.lineWidth = 2;
+  for (let x = -80; x < W + 80; x += 92) { line(c, x, 352, x - 46, H, "rgba(120,72,32,.35)", 2); }
+  line(c, 0, 392, W, 392, "rgba(120,72,32,.28)", 2);
+  line(c, 0, 436, W, 436, "rgba(120,72,32,.28)", 2);
+  rr(c, 0, 340, W, 14, 0, "#e8cba3");
+  /* wallpaper dots */
+  c.fillStyle = "rgba(214,164,110,.35)";
+  for (let x = 24; x < W; x += 48)
+    for (let y = 22; y < 330; y += 48) circle(c, x + ((y / 48) % 2) * 24, y, 3, "rgba(214,164,110,.35)");
+
+  /* window with view (diff: curtain colour) */
+  rr(c, 44, 52, 196, 216, 14, "#ffffff");
+  c.save();
+  rr(c, 56, 64, 172, 192, 10, "#bfe6ff"); c.clip();
+  c.fillStyle = grad(c, 0, 64, 0, 256, [[0, "#8fd0f7"], [1, "#dff4ff"]]);
+  c.fillRect(56, 64, 172, 192);
+  circle(c, 196, 96, 19, "#ffd94d");
+  cloud(c, 104, 96, 0.55);
+  ellipse(c, 90, 262, 110, 52, "#8ccf7c");
+  ellipse(c, 214, 268, 110, 56, "#79c95f");
+  c.restore();
+  line(c, 142, 64, 142, 256, "#ffffff", 9);
+  line(c, 56, 160, 228, 160, "#ffffff", 9);
+  rr(c, 36, 262, 212, 12, 6, "#e8cba3");
+  for (const side of [0, 1]) {
+    /* only the left curtain changes colour (that is the marked difference) */
+    const changed = side === 0 && v === 1;
+    const curtainCol = changed ? "#ef6f6c" : "#2a9d8f";
+    const curtainDark = changed ? "#d95552" : "#21867a";
+    const cx = side === 0 ? 66 : 218;
+    c.beginPath();
+    c.moveTo(cx - 24, 44);
+    c.quadraticCurveTo(cx + (side === 0 ? 16 : -16), 150, cx - 8, 236);
+    c.quadraticCurveTo(cx + (side === 0 ? -20 : 20), 150, cx + 24, 44);
+    c.closePath(); c.fillStyle = curtainCol; c.fill();
+    c.beginPath();
+    c.moveTo(cx - 8, 48);
+    c.quadraticCurveTo(cx + (side === 0 ? 8 : -8), 150, cx - 4, 228);
+    c.strokeStyle = curtainDark; c.lineWidth = 4; c.stroke();
+    ellipse(c, cx - 2, 196, 17, 7, "#f4c95d");
+  }
+  line(c, 34, 42, 250, 42, "#b08954", 7);
+  circle(c, 32, 42, 8, "#b08954"); circle(c, 252, 42, 8, "#b08954");
+
+  /* plant on sill (decoration) */
+  poly(c, [[196, 262], [202, 238], [226, 238], [232, 262]], "#e76f51");
+  for (const [dx, dy, rot] of [[-12, -16, -0.7], [0, -22, 0], [12, -16, 0.7], [-6, -26, -0.35], [7, -27, 0.35]])
+    ellipse(c, 214 + dx, 238 + dy, 7, 14, "#3f9e4d", rot);
+
+  /* wall clock (diff: time) */
+  circle(c, 332, 102, 47, "#8a5a33");
+  circle(c, 332, 102, 41, "#fffaf0");
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const big = i % 3 === 0;
+    line(c, 332 + Math.cos(a) * (big ? 30 : 34), 102 + Math.sin(a) * (big ? 30 : 34),
+            332 + Math.cos(a) * 37, 102 + Math.sin(a) * 37, "#5d4a36", big ? 4 : 2);
+  }
+  const hourA = v === 0 ? -Math.PI / 2 + (10.1 / 12) * Math.PI * 2 : -Math.PI / 2 + (4.35 / 12) * Math.PI * 2;
+  const minA  = v === 0 ? -Math.PI / 2 + (6 / 60) * Math.PI * 2 : -Math.PI / 2 + (21 / 60) * Math.PI * 2;
+  line(c, 332, 102, 332 + Math.cos(hourA) * 21, 102 + Math.sin(hourA) * 21, "#26324a", 6);
+  line(c, 332, 102, 332 + Math.cos(minA) * 31, 102 + Math.sin(minA) * 31, "#26324a", 4);
+  circle(c, 332, 102, 5, "#e63946");
+
+  /* pendant light (decoration) */
+  line(c, 332, 0, 332, 26, "#8a7a63", 4);
+  poly(c, [[306, 52], [358, 52], [344, 24], [320, 24]], "#f4c95d");
+  circle(c, 332, 56, 8, "#fff3b0");
+
+  /* painting (diff: subject) */
+  rr(c, 448, 72, 120, 112, 8, "#8a5a33");
+  rr(c, 458, 82, 100, 92, 5, "#dff2ff");
+  c.save(); rr(c, 458, 82, 100, 92, 5, "#dff2ff"); c.clip();
+  if (v === 0) {
+    circle(c, 532, 106, 13, "#ffd94d");
+    poly(c, [[458, 174], [498, 112], [528, 174]], "#5b8e7d");
+    poly(c, [[492, 174], [528, 122], [558, 174]], "#3f6f5f");
+    poly(c, [[490, 124], [498, 112], [507, 124], [501, 120], [496, 126]], "#ffffff");
+    ellipse(c, 508, 182, 70, 16, "#8ccf7c");
+  } else {
+    c.fillStyle = "#7ec8f7"; c.fillRect(458, 130, 100, 44);
+    poly(c, [[500, 148], [500, 104], [528, 148]], "#ffffff");
+    poly(c, [[494, 148], [494, 114], [474, 148]], "#ffd166");
+    poly(c, [[468, 148], [534, 148], [522, 164], [480, 164]], "#a9713f");
+    bird(c, 482, 100, 0.55); bird(c, 536, 94, 0.45);
+    c.strokeStyle = "rgba(255,255,255,.8)"; c.lineWidth = 2.4;
+    for (const wy of [158, 168]) {
+      c.beginPath();
+      for (let x = 462; x <= 554; x += 8) c.lineTo(x, wy + Math.sin(x / 9) * 2.4);
+      c.stroke();
+    }
+  }
+  c.restore();
+
+  /* bookshelf (diff: one book missing) */
+  shadow(c, 512, 404, 84, 11);
+  rr(c, 446, 206, 132, 196, 8, "#a9713f");
+  rr(c, 456, 216, 112, 80, 5, "#8a5a33");
+  rr(c, 456, 308, 112, 82, 5, "#8a5a33");
+  const bookCols = ["#e63946", "#2a9d8f", "#f4c95d", "#4361ee", "#ef6f6c", "#7b5ea7"];
+  let bx = 462;
+  for (let i = 0; i < 6; i++) {
+    if (!(v === 1 && i === 3)) {
+      rr(c, bx, 232 - (i % 3) * 5, 15, 64 + (i % 3) * 5, 2.5, bookCols[i]);
+      rr(c, bx + 3, 240 - (i % 3) * 5, 9, 3.4, 1.7, "rgba(255,255,255,.75)");
+    }
+    bx += 17.5;
+  }
+  /* lower shelf: stacked books + vase */
+  rr(c, 466, 368, 52, 13, 3, "#4361ee");
+  rr(c, 470, 354, 46, 13, 3, "#e63946");
+  rr(c, 474, 340, 38, 13, 3, "#2a9d8f");
+  ellipse(c, 544, 366, 15, 22, "#7ec8f7");
+  rr(c, 536, 338, 16, 12, 4, "#5aa9dd");
+  flower(c, 544, 326, 0.85, "#ff8fab", "#fff3b0");
+  line(c, 544, 338, 544, 330, "#2f7d3a", 3);
+
+  /* rug (diff: centre pattern) */
+  ellipse(c, 320, 440, 196, 42, "#b5443c");
+  ellipse(c, 320, 440, 176, 36, "#e8dcc8");
+  ellipse(c, 320, 440, 150, 29, "#c95d54");
+  if (v === 0) {
+    ellipse(c, 320, 440, 62, 15, "#f4c95d");
+    ellipse(c, 320, 440, 34, 8.5, "#b5443c");
+    for (const dx of [-118, -84, 84, 118]) ellipse(c, 320 + dx, 440, 13, 5.5, "#f4c95d");
+  } else {
+    ellipse(c, 320, 440, 62, 15, "#2a9d8f");
+    ellipse(c, 320, 440, 34, 8.5, "#e8dcc8");
+    for (const dx of [-118, -84, 84, 118]) ellipse(c, 320 + dx, 440, 13, 5.5, "#2a9d8f");
+  }
+
+  /* floor lamp (diff: on/off) */
+  shadow(c, 88, 428, 44, 9);
+  if (v === 0) {
+    const glow = c.createRadialGradient(88, 306, 8, 88, 306, 104);
+    glow.addColorStop(0, "rgba(255,214,110,.55)");
+    glow.addColorStop(1, "rgba(255,214,110,0)");
+    c.fillStyle = glow; c.fillRect(-30, 190, 240, 240);
+  }
+  line(c, 88, 330, 88, 422, "#5d4a36", 7);
+  ellipse(c, 88, 426, 30, 7, "#5d4a36");
+  poly(c, [[58, 332], [118, 332], [104, 282], [72, 282]], v === 0 ? "#ffd98a" : "#b8b2a6");
+  poly(c, [[58, 332], [118, 332], [114, 318], [62, 318]], v === 0 ? "#f4c95d" : "#a39c8e");
+  if (v === 0) circle(c, 88, 330, 7, "#fff3b0");
+
+  /* sofa (diff: cat) */
+  shadow(c, 310, 424, 168, 14);
+  rr(c, 168, 288, 284, 86, 26, "#3e6b8f");
+  rr(c, 182, 300, 126, 62, 18, "#4a7ca3");
+  rr(c, 314, 300, 126, 62, 18, "#4a7ca3");
+  rr(c, 156, 330, 46, 82, 20, "#355d7d");
+  rr(c, 418, 330, 46, 82, 20, "#355d7d");
+  rr(c, 196, 356, 112, 44, 14, "#5588ad");
+  rr(c, 314, 356, 112, 44, 14, "#5588ad");
+  rr(c, 196, 318, 52, 52, 12, "#f4c95d");
+  rr(c, 206, 328, 32, 32, 8, "#ffd98a");
+  rr(c, 182, 410, 14, 18, 4, "#5d4a36");
+  rr(c, 424, 410, 14, 18, 4, "#5d4a36");
+  if (v === 0) {
+    /* sleeping cat curled on the right cushion */
+    ellipse(c, 368, 342, 42, 24, "#f2a65a");
+    ellipse(c, 368, 336, 36, 19, "#f7b879");
+    circle(c, 336, 330, 17, "#f2a65a");
+    poly(c, [[324, 320], [326, 304], [338, 315]], "#f2a65a");
+    poly(c, [[338, 315], [348, 302], [352, 318]], "#f2a65a");
+    poly(c, [[327, 317], [328, 309], [334, 315]], "#ffb3c1");
+    poly(c, [[343, 313], [348, 307], [350, 316]], "#ffb3c1");
+    c.beginPath(); c.arc(332, 331, 5, Math.PI * 0.1, Math.PI * 0.9);
+    c.strokeStyle = "#7a4b12"; c.lineWidth = 2.4; c.stroke();
+    c.beginPath(); c.moveTo(402, 350);
+    c.quadraticCurveTo(428, 344, 424, 322);
+    c.strokeStyle = "#f2a65a"; c.lineWidth = 11; c.lineCap = "round"; c.stroke();
+    line(c, 420, 330, 428, 328, "#d97f36", 4);
+    line(c, 366, 322, 366, 334, "#d97f36", 4);
+    line(c, 382, 324, 382, 336, "#d97f36", 4);
+    c.fillStyle = "#8a7a63"; c.font = "700 17px Georgia, serif";
+    c.fillText("z", 356, 306); c.font = "700 13px Georgia, serif"; c.fillText("z", 368, 292);
+  }
+
+  /* side table + mug (decoration) */
+  shadow(c, 118, 430, 40, 8);
+  rr(c, 84, 372, 68, 10, 5, "#a9713f");
+  line(c, 96, 382, 92, 426, "#8a5a33", 7);
+  line(c, 140, 382, 144, 426, "#8a5a33", 7);
+  rr(c, 104, 350, 26, 22, 5, "#e63946");
+  c.beginPath(); c.arc(133, 361, 8, -Math.PI / 2, Math.PI / 2);
+  c.strokeStyle = "#e63946"; c.lineWidth = 5; c.stroke();
+  c.beginPath(); c.moveTo(112, 344); c.quadraticCurveTo(108, 334, 113, 326);
+  c.strokeStyle = "rgba(150,150,150,.65)"; c.lineWidth = 3; c.stroke();
+  c.beginPath(); c.moveTo(122, 344); c.quadraticCurveTo(118, 334, 123, 326);
+  c.stroke();
+}
+
+/* ============================================================
+   Scene 3 — Seaside Day
+   ============================================================ */
+function drawSeaside(c, v) {
+  /* sky */
+  c.fillStyle = grad(c, 0, 0, 0, 300, [[0, "#6ec1f2"], [0.7, "#b5e3fb"], [1, "#e2f5ff"]]);
+  c.fillRect(0, 0, W, 300);
+  const sx = 566, sy = 66;
+  c.strokeStyle = "rgba(255,183,47,.8)"; c.lineWidth = 5; c.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    c.beginPath();
+    c.moveTo(sx + Math.cos(a) * 40, sy + Math.sin(a) * 40);
+    c.lineTo(sx + Math.cos(a) * 52, sy + Math.sin(a) * 52);
+    c.stroke();
+  }
+  circle(c, sx, sy, 33, grad(c, sx - 16, sy - 16, sx + 20, sy + 24, [[0, "#ffe27a"], [1, "#ffb52e"]]));
+  cloud(c, 150, 62, 0.9);
+  cloud(c, 392, 46, 0.66, "rgba(255,255,255,.9)");
+  cloud(c, 300, 104, 0.5, "rgba(255,255,255,.8)");
+
+  /* seagulls (diff: one missing) — white stroke over a slate shadow
+     pass so they read clearly against the sky */
+  for (const [gx, gy, gs] of [[412, 96, 1.0], [368, 128, 0.8],
+                              ...(v === 0 ? [[478, 118, 0.95]] : [])]) {
+    bird(c, gx, gy + 2.5, gs, "rgba(70,110,155,.75)");
+    bird(c, gx, gy, gs, "#ffffff");
+  }
+
+  /* sea */
+  c.fillStyle = grad(c, 0, 252, 0, 396, [[0, "#2e9cca"], [0.55, "#35b6d9"], [1, "#7fd8e8"]]);
+  c.fillRect(0, 252, W, 146);
+  ellipse(c, 566, 300, 60, 60, "rgba(255,220,120,.20)");
+  c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 3; c.lineCap = "round";
+  const waves = [[70, 286, 46], [210, 306, 58], [452, 292, 52], [540, 330, 64],
+                 [120, 344, 66], [300, 356, 54], [470, 368, 70], [220, 272, 40]];
+  for (const [x, y, len] of waves) {
+    c.beginPath();
+    for (let dx = 0; dx <= len; dx += 6) c.lineTo(x + dx, y + Math.sin(dx / 9) * 2.6);
+    c.stroke();
+  }
+
+  /* distant headland + tiny houses (decoration) */
+  ellipse(c, 640, 268, 150, 42, "#7fb069");
+  for (const [hx, col] of [[548, "#ffffff"], [584, "#ffe8d6"], [616, "#ffffff"]]) {
+    rr(c, hx, 228, 26, 22, 3, col);
+    poly(c, [[hx - 3, 230], [hx + 13, 214], [hx + 29, 230]], "#c75146");
+    rr(c, hx + 9, 238, 8, 12, 2, "#8a5a33");
+  }
+
+  /* lighthouse on rocks (diff: stripe colour) */
+  poly(c, [[28, 398], [66, 336], [128, 330], [176, 372], [188, 398]], "#7d8590");
+  poly(c, [[66, 336], [128, 330], [150, 366], [84, 372]], "#98a2ad");
+  ellipse(c, 104, 396, 92, 14, "rgba(255,255,255,.55)");
+  const stripe = v === 0 ? "#e63946" : "#4361ee";
+  shadow(c, 108, 340, 44, 8);
+  poly(c, [[82, 338], [92, 196], [124, 196], [134, 338]], "#ffffff");
+  c.save();
+  poly(c, [[82, 338], [92, 196], [124, 196], [134, 338]], "#ffffff"); c.clip();
+  c.fillStyle = stripe;
+  c.fillRect(78, 222, 60, 26);
+  c.fillRect(78, 272, 60, 26);
+  c.fillRect(78, 322, 60, 18);
+  c.fillStyle = "rgba(0,0,0,.08)"; c.fillRect(112, 196, 26, 142);
+  c.restore();
+  rr(c, 100, 300, 16, 26, 7, "#5d4a36");
+  circle(c, 108, 258, 8, "#ffe9a8");
+  c.beginPath(); c.arc(108, 258, 8, 0, Math.PI * 2);
+  c.strokeStyle = "#8a5a33"; c.lineWidth = 3; c.stroke();
+  rr(c, 84, 186, 48, 12, 5, "#3d405b");
+  rr(c, 92, 156, 32, 32, 5, "#ffe9a8");
+  line(c, 108, 156, 108, 188, "#3d405b", 4);
+  poly(c, [[86, 158], [108, 132], [130, 158]], stripe);
+  circle(c, 108, 128, 5, "#3d405b");
+  const beam = c.createLinearGradient(124, 172, 300, 140);
+  beam.addColorStop(0, "rgba(255,233,168,.5)");
+  beam.addColorStop(1, "rgba(255,233,168,0)");
+  poly(c, [[124, 162], [308, 128], [308, 196], [124, 184]], beam);
+
+  /* sailboat (diff: flag) */
+  shadow(c, 332, 352, 74, 10);
+  line(c, 332, 216, 332, 330, "#8a5a33", 6);
+  if (v === 0) {
+    poly(c, [[332, 196], [366, 206], [332, 218]], "#e63946");
+    line(c, 332, 196, 332, 218, "#8a5a33", 3.4);
+  }
+  poly(c, [[340, 226], [340, 322], [398, 322]], "#ffffff");
+  poly(c, [[340, 226], [398, 322], [340, 322]], "rgba(180,215,240,.55)");
+  poly(c, [[324, 238], [324, 322], [276, 322]], "#ffd166");
+  poly(c, [[324, 238], [276, 322], [324, 322]], "rgba(244,162,97,.5)");
+  poly(c, [[262, 322], [404, 322], [382, 352], [284, 352]], "#c75146");
+  poly(c, [[262, 322], [404, 322], [396, 334], [270, 334]], "#e07a5f");
+  circle(c, 308, 340, 6, "#fff3d6"); circle(c, 336, 340, 6, "#fff3d6"); circle(c, 364, 340, 6, "#fff3d6");
+  ellipse(c, 332, 360, 84, 9, "rgba(255,255,255,.6)");
+
+  /* sand */
+  c.beginPath();
+  c.moveTo(0, 392);
+  c.quadraticCurveTo(320, 368, W, 396);
+  c.lineTo(W, H); c.lineTo(0, H); c.closePath();
+  c.fillStyle = grad(c, 0, 380, 0, H, [[0, "#f7e3b0"], [1, "#eecf8f"]]);
+  c.fill();
+  c.beginPath();
+  c.moveTo(0, 392); c.quadraticCurveTo(320, 368, W, 396);
+  c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 7; c.stroke();
+  c.fillStyle = "rgba(205,165,95,.5)";
+  for (const [x, y] of [[60, 420], [180, 462], [330, 428], [520, 462], [600, 428], [440, 418], [130, 400]])
+    ellipse(c, x, y, 5, 2.4, "rgba(205,165,95,.5)");
+
+  /* sandcastle (diff: right tower) */
+  shadow(c, 226, 456, 86, 11);
+  rr(c, 176, 408, 104, 46, 8, "#e8bd7d");
+  rr(c, 168, 384, 34, 66, 7, "#eec98c");
+  rr(c, 212, 372, 36, 82, 7, "#f2d29a");
+  if (v === 0) rr(c, 252, 390, 32, 60, 7, "#eec98c");
+  for (const tx of [168, 212, ...(v === 0 ? [252] : [])]) {
+    const tw = tx === 212 ? 36 : 33, ty = tx === 212 ? 372 : (tx === 168 ? 384 : 390);
+    for (let i = 0; i < 3; i++) rr(c, tx + 2 + i * (tw / 3), ty - 10, tw / 3 - 4, 12, 3, "#eec98c");
+  }
+  line(c, 230, 362, 230, 338, "#8a5a33", 3.4);
+  poly(c, [[230, 338], [254, 344], [230, 351]], "#2a9d8f");
+  rr(c, 216, 424, 28, 30, 13, "#c99a55");
+  circle(c, 185, 404, 6, "#c99a55");
+  if (v === 0) circle(c, 268, 408, 6, "#c99a55");
+
+  /* beach umbrella + towel (diff: umbrella colour) */
+  shadow(c, 502, 446, 84, 12);
+  poly(c, [[448, 452], [556, 452], [540, 474], [462, 474]], "#4cc9f0");
+  poly(c, [[472, 452], [496, 452], [488, 474], [470, 474]], "#ffffff");
+  poly(c, [[516, 452], [540, 452], [532, 474], [514, 474]], "#ffffff");
+  line(c, 502, 384, 514, 456, "#8a5a33", 6);
+  const umbA = v === 0 ? "#ef476f" : "#ffc300";
+  const umbB = "#ffffff";
+  for (let i = 0; i < 6; i++) {
+    const a0 = Math.PI + (i / 6) * Math.PI, a1 = Math.PI + ((i + 1) / 6) * Math.PI;
+    c.beginPath();
+    c.moveTo(502, 384);
+    c.arc(502, 384, 76, a0, a1);
+    c.closePath();
+    c.fillStyle = i % 2 ? umbB : umbA; c.fill();
+  }
+  c.beginPath(); c.arc(502, 384, 76, Math.PI, 0);
+  c.strokeStyle = "rgba(120,70,30,.35)"; c.lineWidth = 3; c.stroke();
+  for (let i = 0; i <= 6; i++) {
+    const a = Math.PI + (i / 6) * Math.PI;
+    circle(c, 502 + Math.cos(a) * 76, 384 + Math.sin(a) * 76, 5, i % 2 ? umbA : umbB);
+  }
+  line(c, 502, 384, 502, 300, "#8a5a33", 5);
+  circle(c, 502, 296, 6, umbA);
+
+  /* beach ball + bucket (decoration) */
+  circle(c, 586, 448, 21, "#ffffff");
+  c.save(); circle(c, 586, 448, 21, "#ffffff"); c.clip();
+  ellipse(c, 572, 448, 12, 22, "#ef476f");
+  ellipse(c, 600, 448, 12, 22, "#118ab2");
+  ellipse(c, 586, 448, 7, 22, "#ffd166");
+  c.restore();
+  poly(c, [[330, 446], [336, 474], [364, 474], [370, 446]], "#06d6a0");
+  rr(c, 328, 440, 44, 9, 4, "#05b386");
+  c.beginPath(); c.arc(350, 442, 19, Math.PI, 0);
+  c.strokeStyle = "#8a5a33"; c.lineWidth = 4; c.stroke();
+
+  /* starfish (diff: colour) */
+  const starCol = v === 0 ? "#f4842c" : "#9b5de5";
+  c.save(); c.translate(398, 452); c.rotate(0.35);
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const rad = i % 2 ? 8 : 19;
+    const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.closePath(); c.fillStyle = starCol; c.fill();
+  c.lineJoin = "round"; c.strokeStyle = starCol; c.lineWidth = 7; c.stroke();
+  circle(c, 0, 0, 3, "rgba(255,255,255,.8)");
+  circle(c, 0, -11, 2.2, "rgba(255,255,255,.7)");
+  circle(c, 10, 4, 2.2, "rgba(255,255,255,.7)");
+  circle(c, -10, 4, 2.2, "rgba(255,255,255,.7)");
+  c.restore();
+
+  /* shells (decoration) */
+  for (const [x, y, col] of [[150, 470, "#ffb3c1"], [300, 468, "#ffffff"], [612, 472, "#ffd6a5"]]) {
+    c.beginPath(); c.arc(x, y, 11, Math.PI, 0); c.closePath();
+    c.fillStyle = col; c.fill();
+    for (const da of [-0.6, -0.2, 0.2, 0.6])
+      line(c, x, y, x + Math.sin(da) * 11, y - Math.cos(da) * 11, "rgba(190,130,90,.6)", 2);
+  }
+
+  /* crab (diff: missing) */
+  if (v === 0) {
+    shadow(c, 82, 458, 40, 7);
+    c.strokeStyle = "#d64533"; c.lineWidth = 5; c.lineCap = "round";
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.moveTo(82 + s * 20, 446 + i * 4);
+      c.quadraticCurveTo(82 + s * 38, 442 + i * 6, 82 + s * 44, 456 + i * 3);
+      c.stroke();
+    }
+    ellipse(c, 82, 442, 27, 18, "#ef5b45");
+    ellipse(c, 82, 436, 21, 12, "#f7775f");
+    circle(c, 48, 424, 13, "#ef5b45");
+    circle(c, 116, 424, 13, "#ef5b45");
+    poly(c, [[48, 424], [34, 410], [52, 410]], "#f7e3b0");
+    poly(c, [[116, 424], [130, 410], [112, 410]], "#f7e3b0");
+    line(c, 72, 428, 70, 414, "#d64533", 4);
+    line(c, 92, 428, 94, 414, "#d64533", 4);
+    circle(c, 70, 412, 6, "#ffffff"); circle(c, 94, 412, 6, "#ffffff");
+    circle(c, 70, 413, 3, "#26324a"); circle(c, 94, 413, 3, "#26324a");
+    c.beginPath(); c.arc(82, 444, 8, Math.PI * 0.15, Math.PI * 0.85);
+    c.strokeStyle = "#8f2b1d"; c.lineWidth = 2.6; c.stroke();
+  }
+}
+
+const DRAW = { park: drawPark, room: drawRoom, seaside: drawSeaside };
+
+/* ============================================================
+   Game state + interaction
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+const cvL = $("cvLeft"), cvR = $("cvRight");
+const ctxL = cvL.getContext("2d"), ctxR = cvR.getContext("2d");
+const WRONG_PENALTY = 5, HINT_PENALTY = 10, HINTS_PER_SCENE = 3;
+
+const state = {
+  scene: 0,
+  found: new Set(),
+  mistakes: 0,
+  hintsLeft: HINTS_PER_SCENE,
+  hintsUsed: 0,
+  penaltySec: 0,
+  elapsedBase: 0,        // seconds banked before current run segment
+  startedAt: null,       // performance.now() of current segment, null = paused
+  finished: false,
+  completed: new Set(),  // scene indexes cleared this session
+  wrongMarks: [],        // {x,y,panel,until}
+  hintDiff: null,
+  hintUntil: 0,
+  cursor: { x: 0.5, y: 0.5, visible: false },
+  frozen: false,         // preview/screenshot mode: timer does not tick
+};
+
+function scene() { return DATA.scenes[state.scene]; }
+function totalSeconds() {
+  const live = state.startedAt === null ? 0 : (performance.now() - state.startedAt) / 1000;
+  return state.elapsedBase + live + state.penaltySec;
+}
+function score() {
+  const raw = state.found.size * 150
+    + (state.finished ? 300 : 0)
+    - state.mistakes * 40
+    - state.hintsUsed * 75
+    - Math.floor(totalSeconds());
+  return Math.max(0, raw);
+}
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+}
+
+let toastTimer = null;
+function toast(msg, kind) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (kind ? " " + kind : "");
+  $("live").textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast"; }, 1900);
+}
+
+function buildTabs() {
+  const nav = $("sceneTabs");
+  nav.innerHTML = "";
+  DATA.scenes.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab";
+    b.setAttribute("aria-selected", i === state.scene ? "true" : "false");
+    b.innerHTML = (i + 1) + ". " + s.title + " " + s.subtitle +
+      (state.completed.has(i) ? '<span class="done">✓</span>' : "");
+    b.addEventListener("click", () => loadScene(i));
+    nav.appendChild(b);
+  });
+}
+
+function loadScene(i) {
+  state.scene = i;
+  state.found = new Set();
+  state.mistakes = 0;
+  state.hintsLeft = HINTS_PER_SCENE;
+  state.hintsUsed = 0;
+  state.penaltySec = 0;
+  state.elapsedBase = 0;
+  state.finished = false;
+  state.wrongMarks = [];
+  state.hintDiff = null;
+  state.startedAt = state.frozen ? null : performance.now();
+  $("overlay").className = "overlay";
+  buildTabs();
+  syncHud();
+  if (!state.frozen) {
+    toast(scene().title + " " + scene().subtitle + " — find 7 differences! 找出 7 处不同", "good");
+  }
+}
+
+function syncHud() {
+  const total = scene().diffs.length;
+  $("hudFound").innerHTML = state.found.size + "<small>/" + total + "</small>";
+  $("hudLeft").textContent = total - state.found.size;
+  $("hudMistakes").textContent = state.mistakes;
+  $("chipMistakes").className = "chip" + (state.mistakes > 0 ? " warn" : "");
+  $("hudScore").textContent = score();
+  $("hintCount").textContent = state.hintsLeft;
+  $("btnHint").disabled = state.hintsLeft <= 0 || state.finished;
+  const dots = $("hudDots");
+  dots.innerHTML = "";
+  for (let i = 0; i < total; i++) {
+    const d = document.createElement("span");
+    d.className = "dot" + (i < state.found.size ? " on" : "");
+    dots.appendChild(d);
+  }
+}
+
+/* hit test in panel pixel space; returns the diff or null */
+function hitDiff(nx, ny, onlyUnfound) {
+  let best = null, bestDist = Infinity;
+  for (const d of scene().diffs) {
+    if (onlyUnfound && state.found.has(d.id)) continue;
+    const dist = Math.hypot(nx * W - d.x * W, ny * H - d.y * H);
+    if (dist <= d.r * W && dist < bestDist) { best = d; bestDist = dist; }
+  }
+  return best;
+}
+
+function guess(nx, ny, panel) {
+  if (state.finished) return;
+  const hit = hitDiff(nx, ny, true);
+  if (hit) {
+    state.found.add(hit.id);
+    if (state.hintDiff === hit) state.hintDiff = null;
+    toast("✓ " + hit.label + "  (" + state.found.size + "/7)", "good");
+    syncHud();
+    if (state.found.size === scene().diffs.length) finishScene();
+    return;
+  }
+  if (hitDiff(nx, ny, false)) {
+    toast("Already found — keep looking! 这里已经找到啦", "");
+    return;
+  }
+  state.mistakes += 1;
+  state.penaltySec += WRONG_PENALTY;
+  state.wrongMarks.push({ x: nx, y: ny, panel: panel, until: performance.now() + 650 });
+  toast("✗ Not there! +" + WRONG_PENALTY + "s  点错啦", "bad");
+  syncHud();
+}
+
+function useHint() {
+  if (state.finished || state.hintsLeft <= 0) return;
+  const remaining = scene().diffs.filter((d) => !state.found.has(d.id));
+  if (!remaining.length) return;
+  state.hintDiff = remaining[Math.floor(Math.random() * remaining.length)];
+  state.hintUntil = performance.now() + 1900;
+  state.hintsLeft -= 1;
+  state.hintsUsed += 1;
+  state.penaltySec += HINT_PENALTY;
+  toast("💡 Hint! +" + HINT_PENALTY + "s — watch the gold ring 盯住金色圆圈", "");
+  syncHud();
+}
+
+function finishScene() {
+  state.finished = true;
+  state.elapsedBase = totalSeconds() - state.penaltySec;
+  state.startedAt = null;
+  state.completed.add(state.scene);
+  buildTabs();
+  syncHud();
+  const allDone = state.completed.size === DATA.scenes.length;
+  $("winTitle").textContent = allDone ? "All scenes cleared! 全部通关 🎉" : "Scene cleared! 本关完成";
+  $("winText").textContent = scene().title + " " + scene().subtitle +
+    " — all 7 differences found." + (allDone ? " You are a true eagle eye!" : "");
+  $("winTime").textContent = fmtTime(totalSeconds());
+  $("winMistakes").textContent = state.mistakes;
+  $("winHints").textContent = state.hintsUsed;
+  $("winScore").textContent = score();
+  $("btnNext").textContent = state.scene < DATA.scenes.length - 1
+    ? "Next scene 下一关 →" : "Back to scene 1 回到第一关 →";
+  setTimeout(() => { $("overlay").className = "overlay show"; }, 650);
+}
+
+/* ---------- rendering (rAF: scenes + markers) ---------- */
+function drawMarkers(c, panel, now) {
+  for (const d of scene().diffs) {
+    if (!state.found.has(d.id)) continue;
+    const x = d.x * W, y = d.y * H, r = d.r * W * 0.92;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(46,204,113,.95)"; c.lineWidth = 5; c.stroke();
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 1.8;
+    c.setLineDash([7, 7]); c.stroke(); c.setLineDash([]);
+    circle(c, x + r * 0.72, y - r * 0.72, 13, "#2ecc71");
+    c.beginPath();
+    c.moveTo(x + r * 0.72 - 6, y - r * 0.72);
+    c.lineTo(x + r * 0.72 - 1.5, y - r * 0.72 + 5);
+    c.lineTo(x + r * 0.72 + 6.5, y - r * 0.72 - 5.5);
+    c.strokeStyle = "#ffffff"; c.lineWidth = 3.4; c.lineCap = "round"; c.lineJoin = "round"; c.stroke();
+  }
+  if (state.hintDiff && now < state.hintUntil) {
+    const d = state.hintDiff;
+    const pulse = 1 + Math.sin(now / 130) * 0.14;
+    const x = d.x * W, y = d.y * H, r = d.r * W * pulse;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(255,180,0,.95)"; c.lineWidth = 5;
+    c.setLineDash([12, 8]); c.lineDashOffset = -now / 28; c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.arc(x, y, r + 9 + Math.sin(now / 130) * 4, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(255,180,0,.4)"; c.lineWidth = 3; c.stroke();
+  }
+  state.wrongMarks = state.wrongMarks.filter((m) => now < m.until);
+  for (const m of state.wrongMarks) {
+    if (m.panel !== panel) continue;
+    const x = m.x * W, y = m.y * H, s = 15;
+    const alpha = Math.min(1, (m.until - now) / 300);
+    c.strokeStyle = "rgba(255,60,80," + alpha + ")"; c.lineWidth = 6; c.lineCap = "round";
+    line(c, x - s, y - s, x + s, y + s, c.strokeStyle, 6);
+    line(c, x + s, y - s, x - s, y + s, c.strokeStyle, 6);
+    c.beginPath(); c.arc(x, y, 24, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(255,60,80," + alpha * 0.6 + ")"; c.lineWidth = 3; c.stroke();
+  }
+  if (state.cursor.visible && !state.finished) {
+    const x = state.cursor.x * W, y = state.cursor.y * H;
+    c.beginPath(); c.arc(x, y, 26, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(20,30,60,.9)"; c.lineWidth = 5; c.stroke();
+    c.beginPath(); c.arc(x, y, 26, 0, Math.PI * 2);
+    c.strokeStyle = "#ffc94d"; c.lineWidth = 2.6;
+    c.setLineDash([8, 6]); c.lineDashOffset = -now / 40; c.stroke(); c.setLineDash([]);
+    circle(c, x, y, 3.4, "#ffc94d");
+  }
+}
+
+let lastHudTick = 0;
+function frame(now) {
+  DRAW[scene().id](ctxL, 0);
+  DRAW[scene().id](ctxR, 1);
+  drawMarkers(ctxL, 0, now);
+  drawMarkers(ctxR, 1, now);
+  if (now - lastHudTick > 200) {
+    lastHudTick = now;
+    $("hudTime").textContent = fmtTime(totalSeconds());
+    if (!state.finished) $("hudScore").textContent = score();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function panelPos(ev, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height)),
+  };
+}
+[[cvL, 0], [cvR, 1]].forEach(([canvas, panel]) => {
+  canvas.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    const p = panelPos(ev, canvas);
+    state.cursor.x = p.x; state.cursor.y = p.y;
+    guess(p.x, p.y, panel);
+  });
+});
+
+$("btnHint").addEventListener("click", useHint);
+$("btnRestart").addEventListener("click", () => loadScene(state.scene));
+$("btnReplay").addEventListener("click", () => loadScene(state.scene));
+$("btnNext").addEventListener("click", () =>
+  loadScene((state.scene + 1) % DATA.scenes.length));
+
+document.addEventListener("keydown", (ev) => {
+  const k = ev.key.toLowerCase();
+  const step = ev.shiftKey ? 0.012 : 0.045;
+  const move = (dx, dy) => {
+    state.cursor.visible = true;
+    state.cursor.x = Math.min(0.99, Math.max(0.01, state.cursor.x + dx));
+    state.cursor.y = Math.min(0.99, Math.max(0.01, state.cursor.y + dy));
+    ev.preventDefault();
+  };
+  if (k === "arrowleft" || k === "a") move(-step, 0);
+  else if (k === "arrowright" || k === "d") move(step, 0);
+  else if (k === "arrowup" || k === "w") move(0, -step);
+  else if (k === "arrowdown" || k === "s") move(0, step);
+  else if (k === "enter" || k === " ") {
+    if (document.activeElement && document.activeElement.tagName === "BUTTON") return;
+    state.cursor.visible = true;
+    guess(state.cursor.x, state.cursor.y, 0);
+    ev.preventDefault();
+  }
+  else if (k === "h") useHint();
+  else if (k === "r") loadScene(state.scene);
+  else if (k === "1" || k === "2" || k === "3") loadScene(Number(k) - 1);
+});
+
+/* ---------- preview params (screenshots / deep links) ----------
+   ?scene=2&found=4&mistakes=1&hints=1&time=83&hint=1&win=1&freeze=1 */
+(function init() {
+  const q = new URLSearchParams(location.search);
+  state.frozen = q.get("freeze") === "1";
+  const sceneIdx = Math.min(DATA.scenes.length - 1,
+    Math.max(0, (parseInt(q.get("scene") || "1", 10) || 1) - 1));
+  loadScene(sceneIdx);
+  const foundN = Math.min(7, Math.max(0, parseInt(q.get("found") || "0", 10) || 0));
+  scene().diffs.slice(0, foundN).forEach((d) => state.found.add(d.id));
+  state.mistakes = Math.max(0, parseInt(q.get("mistakes") || "0", 10) || 0);
+  const hintsUsed = Math.min(HINTS_PER_SCENE, Math.max(0, parseInt(q.get("hints") || "0", 10) || 0));
+  state.hintsUsed = hintsUsed;
+  state.hintsLeft = HINTS_PER_SCENE - hintsUsed;
+  state.penaltySec = state.mistakes * WRONG_PENALTY + hintsUsed * HINT_PENALTY;
+  state.elapsedBase = Math.max(0, parseInt(q.get("time") || "0", 10) || 0);
+  if (q.get("cursor") === "1") state.cursor.visible = true;
+  if (q.get("hint") === "1") {
+    const rest = scene().diffs.filter((d) => !state.found.has(d.id));
+    if (rest.length) {
+      state.hintDiff = rest[0];
+      state.hintUntil = performance.now() + (state.frozen ? 3600000 : 1900);
+    }
+  }
+  syncHud();
+  $("hudTime").textContent = fmtTime(totalSeconds());
+  if (q.get("win") === "1") {
+    scene().diffs.forEach((d) => state.found.add(d.id));
+    finishScene();
+    $("overlay").className = "overlay show";
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
